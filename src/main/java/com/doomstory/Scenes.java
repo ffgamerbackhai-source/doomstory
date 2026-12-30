@@ -6,18 +6,18 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
-import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -44,7 +44,7 @@ public class Scenes {
 
     // ================================================================ 1. Hook
     private static int hook() {
-        movePlayer(P(8, 1, 11.7), 0f);
+        giveDirt(player);
         int t = 20;
         at(1, () -> shot(P(10, 4, 25), P(8.5, 3.5, 19), P(8, 4, 9), P(8, 3, 11), 20 + Timing.ticks(1, 1)));
         t = talk(t, 1, 1) + 2;
@@ -53,7 +53,7 @@ public class Scenes {
         at(boom - 8, () -> shot(P(-5, 8, 28), P(-6, 9, 30), P(8, 5, 7), P(8, 9, 7), 40));
         at(boom, () -> removeRoof(true));
         t += 35;
-        at(t, () -> shot(P(9.5, 2.8, 15.5), P(8.6, 2.7, 14), P(8, 2.5, 11.7), P(8, 2.6, 11.7), Timing.ticks(1, 2)));
+        onMe(t, Timing.ticks(1, 2));
         t = talk(t, 1, 2);
 
         final int sky = t;
@@ -78,7 +78,6 @@ public class Scenes {
         at(down, () -> {
             spawnDoom(P(8.5, 13, 4.5), 0f, DoomVillain.FLY);
             move(doom, P(8, 1, 6.5), 100, 0, false);
-            movePlayer(P(8, 1, 11.7), 180f);
             shot(P(13, 6, 24), P(10, 12, 17), P(8.5, 14, 4.5), P(8, 2.5, 6.5), 100);
         });
         for (int i = 2; i < 100; i += 2) {
@@ -99,8 +98,8 @@ public class Scenes {
         t = talk(t, 1, 3);
         at(t, () -> {
             doom.setAnim(DoomVillain.IDLE);
-            shot(P(10, 3.0, 4.2), P(9.6, 2.9, 4.8), P(8, 2.3, 11.7), P(8, 2.3, 11.7), Timing.ticks(1, 4));
         });
+        onMe(t, Timing.ticks(1, 4));
         return talk(t, 1, 4) + 15;
     }
 
@@ -108,20 +107,20 @@ public class Scenes {
     private static int meeting() {
         removeRoof(false);
         greenSky(1);
-        movePlayer(P(8, 1, 8.5), 180f);
         spawnDoom(P(8, 1, 4.5), 0f, DoomVillain.IDLE);
+        face(doom, player.position());
         ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
         sword.enchant(Enchantments.SHARPNESS, 5);
         giveItem(sword);
 
         Vec3 doomShot = P(9.0, 2.8, 7.2), doomLook = P(8, 2.8, 4.5);
-        Vec3 aapShot = P(6.6, 2.9, 5.2), aapLook = P(8, 2.3, 8.5);
         Vec3 wide = P(12.3, 4.5, 9.3), wideLook = P(7.5, 2, 6);
 
         int t = 10;
         at(t, () -> { doom.setAnim(DoomVillain.TALK); shot(doomShot, P(8.7, 2.8, 6.8), doomLook, doomLook, 70); });
         t = talk(t, 2, 1);
-        at(t, () -> { doom.setAnim(DoomVillain.IDLE); still(aapShot, aapLook, 80); });
+        at(t, () -> doom.setAnim(DoomVillain.IDLE));
+        onMe(t, 80);
         t = talk(t, 2, 2);
         at(t, () -> { doom.setAnim(DoomVillain.TALK); still(doomShot, doomLook, 60); });
         t = talk(t, 2, 3);
@@ -135,7 +134,7 @@ public class Scenes {
         });
         for (int i = 8; i < 32; i += 2) {
             final double f = (i - 8) / 24.0;
-            at(t + i, () -> particles(ParticleTypes.WITCH, P(7.6, 2.4, 5.2).lerp(P(8.3, 2.0, 8.2), f), 6, 0.08, 0));
+            at(t + i, () -> particles(ParticleTypes.WITCH, P(7.6, 2.4, 5.2).lerp(player.position().add(0, 1.2, 0), f), 6, 0.08, 0));
         }
         t += 34;
         at(t, () -> {
@@ -143,9 +142,9 @@ public class Scenes {
             carrot.setHoverName(Component.literal("Gajar (Vitamin A)"));
             giveItem(carrot);
             sound(SoundEvents.ITEM_PICKUP, player.position(), 2f, 0.6f);
-            particles(ParticleTypes.HAPPY_VILLAGER, P(8.3, 2.0, 8.2), 25, 0.3, 0);
-            still(P(7.0, 2.4, 6.6), P(8.4, 2.0, 8.4), 60);
+            particles(ParticleTypes.HAPPY_VILLAGER, player.position().add(0, 1.2, 0), 25, 0.3, 0);
         });
+        onMe(t, 60);
         t = talk(t + 10, 2, 5);
         at(t, () -> { doom.setAnim(DoomVillain.TALK); still(doomShot, doomLook, 50); });
         return talk(t, 2, 6) + 15;
@@ -155,8 +154,8 @@ public class Scenes {
     private static int job() {
         removeRoof(false);
         greenSky(1);
-        movePlayer(P(8, 1, 8.5), 180f);
         spawnDoom(P(8, 1, 4.5), 0f, DoomVillain.IDLE);
+        face(doom, player.position());
 
         // Doom pulls Aap into a portal
         at(1, () -> still(P(4.5, 3.5, 9.5), P(9.5, 2.3, 6), 80));
@@ -165,7 +164,7 @@ public class Scenes {
             sound(SoundEvents.EVOKER_CAST_SPELL, doom.position(), 2f, 0.8f);
         });
         openPortal(30, P(11.5, 3.0, 6.5), 2, 60);
-        at(50, () -> walkPlayer(P(8, 1, 8.5), P(11.3, 1.8, 6.9), 30, 250f));
+        at(50, () -> walkPlayer(player.position(), P(11.3, 1.8, 6.9), 30, 250f));
         for (int i = 50; i < 82; i += 2) at(i, () -> particles(GREEN, player.position().add(0, 1, 0), 20, 0.4, 0));
 
         // Out on the other side, far away at Doom's castle
@@ -205,7 +204,7 @@ public class Scenes {
         at(t, () -> {
             cage(false);
             markStatueArea();
-            waitForStatue();
+            waitFor(3, "Peele nishan ke andar statue banao (chehra SOUTH ki taraf). Ban jaye to: /doom done");
         });
         return t + 20;
     }
@@ -214,19 +213,16 @@ public class Scenes {
     static int jobReaction() {
         removeRoof(false);
         greenSky(1);
-        cage(true);
-        movePlayer(C(22.5, 0, 16.5), 180f);
         spawnDoom(C(19.5, 0, 12), 0f, DoomVillain.IDLE);
-        face(doom, C(22.5, 0, 16.5));
+        face(doom, player.position());
 
         // Camera distances follow the size of what you built
-        BlockPos[] box = House.statueBounds(level, origin);
+        BlockPos[] box = House.statueBounds(level, House.data(level));
         Vec3 mid = new Vec3((box[0].getX() + box[1].getX() + 1) / 2.0,
                 (box[0].getY() + box[1].getY() + 1) / 2.0, (box[0].getZ() + box[1].getZ() + 1) / 2.0);
         double size = Math.max(6, Math.max(box[1].getY() - box[0].getY() + 1, box[1].getX() - box[0].getX() + 1));
         double top = box[1].getY() + 1, front = box[1].getZ() + 1;
         Vec3 face = new Vec3(mid.x, top - size * 0.12, mid.z);
-        Vec3 aapShot = C(19.8, 2.2, 13.5), aapLook = C(22.5, 1.3, 16.5);
 
         int t = 5;
         at(t, () -> shot(mid.add(-size * 0.5, 0, size + 14), mid.add(size * 0.3, size * 0.2, size + 10),
@@ -243,13 +239,13 @@ public class Scenes {
         });
         t += 80;
         at(t, () -> {
-            face(doom, C(22, 0, 16));
+            face(doom, player.position());
             doom.setAnim(DoomVillain.TALK);
             Vec3 d = doom.position();
             still(d.add(-4, 2, 1), d.add(0, 1.6, 0), 60);
         });
         t = talk(t, 3, 5);
-        at(t, () -> still(aapShot, aapLook, 60));
+        onMe(t, 60);
         t = talk(t, 3, 6);
 
         final int blast = t;
@@ -271,7 +267,6 @@ public class Scenes {
         t = blast + 110;
 
         at(t, () -> {
-            cage(false);
             move(doom, C(12, 0, 16), 1, 0, false);
             doom.setAnim(DoomVillain.IDLE);
         });
@@ -296,7 +291,7 @@ public class Scenes {
 
     /** Yellow frame on the ground around the area where the statue goes (32 x 12, up to 100 tall). */
     private static void markStatueArea() {
-        BlockPos o = House.Part.STATUE.origin(origin);
+        BlockPos o = House.Part.STATUE.origin(House.data(level));
         for (int x = -1; x <= 32; x++) {
             for (int z = -1; z <= 12; z++) {
                 if (x == -1 || x == 32 || z == -1 || z == 12) {
@@ -312,25 +307,21 @@ public class Scenes {
         damageCastle(false);
         time(18000);
         nightVision();
+        spawnDoom(C(16.5, 1, 5.5), 0f, DoomVillain.IDLE);
 
-        movePlayer(C(16.5, -6, 33), 180f);
-        int t = 5;
-        at(1, () -> shot(C(23, -2, 38), C(21, -3, 36), C(16.5, -4, 30), C(16.5, -4, 30), 120));
-        at(5, () -> walkPlayer(C(16.5, -6, 33), C(16.5, -6, 30.5), 50, 180f));
-        at(60, () -> still(C(21, -3.5, 31.5), C(16.5, -4.6, 30.5), 90));
-        t = talk(60, 4, 1) + 10;
+        onMe(5, Timing.ticks(4, 1));
+        int t = talk(5, 4, 1) + 30;
 
         // ---- Plan A: TNT and force field
         final int a = t;
         at(a, () -> {
-            movePlayer(C(16.5, 0, 23), 180f);
-            spawnDoom(C(12.5, 0, 16), 0f, DoomVillain.IDLE);
-            face(doom, C(16.5, 0, 23));
+            move(doom, C(12.5, 0, 16), 1, 0, false);
             for (int x = 11; x <= 13; x++) temp(pos(C(x, 0, 18)), Blocks.TNT.defaultBlockState());
             shot(C(22, 5, 25), C(21, 4, 24), C(13, 1, 18), C(13, 1, 17), 90);
         });
         final List<PrimedTnt> bombs = new ArrayList<>();
         at(a + 30, () -> {
+            face(doom, player.position());
             for (int x = 11; x <= 13; x++) {
                 temp(pos(C(x, 0, 18)), Blocks.AIR.defaultBlockState());
                 Vec3 p = C(x + 0.5, 0, 18.5);
@@ -353,135 +344,143 @@ public class Scenes {
                 tnt.setDeltaMovement(v);
                 tnt.hurtMarked = true;
             }
-            still(C(21, 3, 22), C(14, 1, 20), 60);
         });
         at(a + 85, () -> {
             bombs.forEach(Entity::discard);
             boom(player.position().add(0, 1, 0));
-            walkPlayer(C(16.5, 0, 23), C(18.5, 0, 23.5), 8, 150f);
         });
         t = a + 100;
-        at(t, () -> still(C(20.5, 1.8, 20.5), C(18.5, 1.3, 23.5), 60));
+        onMe(t, 60);
         t = talk(t, 4, 2) + 10;
 
-        // ---- Plan B: 50 chickens
-        final int b = t;
-        at(b, () -> {
+        // Your turn: place the cake yourself
+        at(t, () -> {
             unforceField();
-            movePlayer(C(9, 0, 22), 210f);
             move(doom, C(16.5, 1, 5.5), 1, 0, false);
             doom.setAnim(DoomVillain.IDLE);
-            shot(C(8, 9, 24), C(10, 7, 21), C(15, 0, 12), C(16, 0, 9), 100);
+            waitFor(4, "Ab Doom ke mahal ke farsh par apna cake rakho, phir: /doom done");
         });
-        for (int i = 0; i < 50; i++) {
-            final int n = i;
-            at(b + 5 + i, () -> {
-                face(doom, C(16.5, 1, 20));
-                RandomSource r = level.random;
-                Vec3 p = n < 4 ? C(16.2 + (n % 2) * 0.6, 1.0, 4.3 + (n / 2) * 0.3) : C(5 + r.nextInt(9), 1.5, 7 + r.nextInt(15));
-                Chicken chicken = EntityType.CHICKEN.create(level);
-                chicken.setPersistenceRequired();
-                spawn(chicken, p, r.nextFloat() * 360f);
-                particles(ParticleTypes.POOF, p, 4, 0.2, 0.02);
-                if (n % 6 == 0) sound(SoundEvents.CHICKEN_AMBIENT, p, 2f, 1f);
-            });
-        }
-        t = b + 80;
-        at(t, () -> {
-            for (int i = 0; i < 8; i++) {
-                ItemEntity egg = new ItemEntity(level, 0, 0, 0, new ItemStack(Items.EGG));
-                egg.setNeverPickUp();
-                spawn(egg, C(14.8 + i * 0.45, 1.1, 5.6 + (i % 2) * 0.3), 0f);
-            }
-            doom.setAnim(DoomVillain.TALK);
-            shot(C(18, 3.2, 9), C(17.5, 3, 8.2), C(16.5, 1.8, 5.5), C(16.5, 1.8, 5.5), 110);
-        });
-        t = talk(t, 4, 3) + 10;
+        return t + 20;
+    }
 
-        // ---- Plan C: the cake
+    /** Scene 4, second half: started by /doom done once your cake is on the floor. */
+    static int trap() {
+        if (freshSets) {
+            removeRoof(false);
+            damageCastle(false);
+        }
+        time(18000);
+        nightVision();
+        final BlockPos cake = pitPos();
+        temp(cake, Blocks.CAKE.defaultBlockState());
+        final Vec3 k = new Vec3(cake.getX() + 0.5, cake.getY(), cake.getZ() + 0.5);
+        // Doom walks to the cake from the roomy side of the castle
+        Vec3 toCentre = C(16.5, 0, 14).subtract(k).multiply(1, 0, 1);
+        final Vec3 side = toCentre.length() < 1 ? new Vec3(0, 0, -1) : toCentre.normalize();
+        final Vec3 from = new Vec3(k.x + side.x * 4.5, C(0, 0, 0).y, k.z + side.z * 4.5);
+        final Vec3 across = new Vec3(-side.z, 0, side.x);
+
+        spawnDoom(C(16.5, 1, 5.5), 0f, DoomVillain.TALK);
+        for (int i = 0; i < 8; i++) {
+            ItemEntity egg = new ItemEntity(level, 0, 0, 0, new ItemStack(Items.EGG));
+            egg.setNeverPickUp();
+            spawn(egg, C(14.8 + i * 0.45, 1.1, 5.6 + (i % 2) * 0.3), 0f);
+        }
+        at(1, () -> shot(C(18, 3.2, 9), C(17.5, 3, 8.2), C(16.5, 1.8, 5.5), C(16.5, 1.8, 5.5), 110));
+        int t = talk(10, 4, 3) + 10;
+
         final int c = t;
         at(c, () -> {
-            removeChickens();
-            temp(pos(C(16, 0, 12)), Blocks.CAKE.defaultBlockState());
-            movePlayer(C(16.5, 0, 16), 180f);
-            move(doom, C(16.5, 0, 7.5), 1, 0, false);
+            move(doom, from, 1, 0, false);
             doom.setAnim(DoomVillain.IDLE);
-            shot(C(21, 3, 17), C(19.5, 2.4, 15.5), C(16.5, 0.6, 12.5), C(16.5, 0.8, 13), 80);
+            Vec3 look = k.add(0, 0.6, 0);
+            still(clear(look, k.add(across.x * 4 - side.x * 2, 2.6, across.z * 4 - side.z * 2)), look, 80);
         });
         t = talk(c + 15, 4, 4) + 10;
         final int silence = t;
         at(silence, () -> {
-            face(doom, C(16.5, 0, 16));
+            face(doom, k);
             doom.setAnim(DoomVillain.TALK);
             Net.music(player, true);
-            shot(C(15, 2.2, 11), C(15.6, 2.1, 10), C(16.5, 1.7, 7.5), C(16.5, 1.7, 7.5), 140);
+            Vec3 head = from.add(0, 1.8, 0);
+            shot(clear(head, head.add(-side.x * 3 + across.x, 0.4, -side.z * 3 + across.z)),
+                    clear(head, head.add(-side.x * 2 + across.x, 0.3, -side.z * 2 + across.z)), head, head, 140);
         });
         t = talk(silence + 40, 4, 5) + 10;
         final int walk = t;
         at(walk, () -> {
             doom.setAnim(DoomVillain.WALK);
-            move(doom, C(16.5, 0, 11.6), 60, 0, false);
-            shot(C(22, 4, 14), C(21, 4, 14), C(16.5, 1, 9), C(16.5, 0.5, 12.5), 60);
+            move(doom, k.add(side.x * 0.9, 0, side.z * 0.9), 60, 0, false);
+            face(doom, k);
+            Vec3 look = k.add(side.x * 2, 0.8, side.z * 2);
+            still(clear(look, k.add(across.x * 6, 4, across.z * 6)), look, 60);
         });
-        t = walk + 62;
-        final int fall = t;
+        final int fall = walk + 62;
         at(fall, () -> {
             Net.music(player, false);
-            openPit();
+            openPit(cake);
             doom.setAnim(DoomVillain.FALL);
-            move(doom, C(16.5, -6, 12.5), 25, 0, false);
-            sound(SoundEvents.WOODEN_TRAPDOOR_OPEN, C(16.5, 0, 12.5), 3f, 0.6f);
-            shot(C(16.5, 9, 15.5), C(16.5, 8, 15), C(16.5, 0, 12.5), C(16.5, -4, 12.5), 40);
+            move(doom, k.add(0, -3, 0), 25, 0, false);
+            sound(SoundEvents.WOODEN_TRAPDOOR_OPEN, k, 3f, 0.6f);
+            shot(k.add(0, 9, 3), k.add(0, 8, 2.5), k, k.add(0, -3, 0), 40);
         });
         talk(fall + 8, 4, 6);
         at(fall + 26, () -> {
-            sound(SoundEvents.GENERIC_EXPLODE, C(16.5, -6, 12.5), 1f, 1.5f);
-            particles(ParticleTypes.CLOUD, C(16.5, -5.5, 12.5), 40, 0.8, 0.05);
+            sound(SoundEvents.GENERIC_EXPLODE, k.add(0, -3, 0), 1f, 1.5f);
+            particles(ParticleTypes.CLOUD, k.add(0, -2.5, 0), 40, 0.8, 0.05);
         });
         return fall + 8 + Timing.ticks(4, 6) + 25;
     }
 
     // ================================================================ 5. Final fight
+    private static Vec3 spot = Vec3.ZERO;
+
     private static int fight() {
         removeRoof(false);
         damageCastle(false);
-        openPit();
-        spawnDoom(C(16.5, -6, 12.5), 0f, DoomVillain.FALL);
-        movePlayer(C(10.5, 0, 19), 180f);
+        final BlockPos cake = pitPos();
+        final Vec3 k = new Vec3(cake.getX() + 0.5, cake.getY(), cake.getZ() + 0.5);
+        openPit(cake);
+        spawnDoom(k.add(0, -3, 0), 0f, DoomVillain.FALL);
         giveItem(new ItemStack(Items.CARROT));
 
-        int t = 10;
-        at(1, () -> shot(C(24, 4, 22), C(22, 7, 24), C(16.5, 0, 12.5), C(16.5, 5, 12.5), 80));
+        at(1, () -> shot(clear(k, k.add(7, 4, 9)), clear(k, k.add(5, 7, 11)), k, k.add(0, 5, 0), 80));
         at(20, () -> {
             doom.setAnim(DoomVillain.FLY);
-            move(doom, C(16.5, 8, 12.5), 40, 0, false);
-            sound(SoundEvents.FIREWORK_ROCKET_LAUNCH, C(16.5, 0, 12.5), 4f, 0.6f);
+            move(doom, k.add(0, 8, 0), 40, 0, false);
+            sound(SoundEvents.FIREWORK_ROCKET_LAUNCH, k, 4f, 0.6f);
         });
         for (int i = 20; i < 60; i += 2) at(i, () -> particles(ParticleTypes.FLAME, doom.position(), 12, 0.3, 0.02));
         at(40, () -> {
             Net.sky(player, 0.28f, 0.0f, 0.0f, 40, true);
-            sound(SoundEvents.LIGHTNING_BOLT_THUNDER, C(16.5, 10, 12), 6f, 0.6f);
+            sound(SoundEvents.LIGHTNING_BOLT_THUNDER, k.add(0, 10, 0), 6f, 0.6f);
         });
-        t = 75;
+        int t = 75;
         at(t, () -> {
-            face(doom, C(10.5, 0, 19));
+            face(doom, player.position());
             doom.setAnim(DoomVillain.BLAST);
-            shot(C(13, 8, 19), C(14, 8.5, 17.5), C(16.5, 9.2, 12.5), C(16.5, 9.4, 12.5), 70);
+            shot(k.add(-3.5, 8, 6.5), k.add(-2.5, 8.5, 5), k.add(0, 9.2, 0), k.add(0, 9.4, 0), 70);
         });
         t = talk(t, 5, 1);
-        at(t, () -> still(C(12, 1.6, 16.5), C(10.5, 1.4, 19), 60));
+        onMe(t, 60);
         t = talk(t, 5, 2);
 
-        // Boss fight: Doom lands and keeps pushing Aap back
+        // Boss fight: Doom lands near you and keeps attacking
         final int f = t;
         at(f, () -> {
-            move(doom, C(10.5, 0, 12), 20, 0, false);
+            Vec3 me = player.position();
+            Vec3 d = C(16.5, 0, 14).subtract(me).multiply(1, 0, 1);
+            d = d.length() < 1 ? new Vec3(0, 0, -1) : d.normalize();
+            spot = new Vec3(me.x + d.x * 6, C(0, 0, 0).y, me.z + d.z * 6);
+            undoPit(cake); // closed while nobody looks, so the police don't walk on air
+            move(doom, spot, 20, 0, false);
             doom.setAnim(DoomVillain.FLY);
-            shot(C(3.5, 4, 23), C(3.5, 4, 25), C(10.5, 1, 15), C(10.5, 1, 18), 110);
+            Vec3 mid = me.add(spot).scale(0.5).add(0, 1, 0);
+            Vec3 cam = clear(mid, mid.add(-d.z * 9, 3, d.x * 9));
+            still(cam, mid, 110);
         });
-        for (int k = 0; k < 3; k++) {
-            final int hit = f + 28 + k * 28;
-            final double z = 19 + k * 1.2;
+        for (int n = 0; n < 3; n++) {
+            final int hit = f + 28 + n * 28;
             at(hit, () -> {
                 face(doom, player.position());
                 doom.setAnim(DoomVillain.BLAST);
@@ -490,62 +489,96 @@ public class Scenes {
             for (int i = 0; i < 8; i++) {
                 final double g = i / 7.0;
                 at(hit + 6 + i, () -> particles(ParticleTypes.SOUL_FIRE_FLAME,
-                        doom.position().add(0, 1.4, 0).lerp(C(10.5, 1, z), g), 14, 0.15, 0.01));
+                        doom.position().add(0, 1.4, 0).lerp(player.position().add(0, 1, 0), g), 14, 0.15, 0.01));
             }
             at(hit + 14, () -> {
                 sound(SoundEvents.PLAYER_HURT, player.position(), 2f, 1f);
-                boom(C(10.5, 1, z));
-                walkPlayer(C(10.5, 0, z), C(10.5, 0, z + 1.2), 8, 180f);
+                boom(player.position().add(0, 1, 0));
             });
             at(hit + 22, () -> doom.setAnim(DoomVillain.IDLE));
         }
         t = f + 120;
 
-        // Villagers and golems march in up the stairs
-        final int march = t;
-        final List<Villager> crowd = new ArrayList<>();
+        // A portal opens outside the gate: police villagers and golems
+        final int gate = t;
+        openPortal(gate, C(16.5, 3, 32.5), 3, 150, Blocks.SEA_LANTERN, Blocks.LIGHT_BLUE_STAINED_GLASS, BLUE);
+        at(gate, () -> still(C(16.5, 5, 18), C(16.5, 2, 32), 130));
+        final List<DoomVillain> police = new ArrayList<>();
         final List<IronGolem> golems = new ArrayList<>();
-        at(march, () -> {
-            for (int i = 0; i < 12; i++) {
-                Villager v = EntityType.VILLAGER.create(level);
-                v.setNoAi(true);
-                v.setInvulnerable(true);
-                crowd.add(spawn(v, C(14.5 + (i % 3) * 2, -6, 30 + (i / 3) * 1.8), 180f));
-                move(v, C(14.5 + (i % 3) * 2, 0, 23.5 + (i / 3) * 0.2), 60 + (i / 3) * 6, 0, true);
+        at(gate + 20, () -> {
+            for (int i = 0; i < 9; i++) {
+                DoomVillain p = Registry.POLICE.get().create(level);
+                p.setAnim(DoomVillain.WALK);
+                Vec3 start = C(14.5 + (i % 3) * 2, 0, 32.2);
+                police.add(spawn(p, start, 180f));
+                move(p, C(14.5 + (i % 3) * 2, 0, 22 + (i / 3) * 1.6), 60 + (i / 3) * 12, 0, true);
             }
             for (int i = 0; i < 3; i++) {
                 IronGolem g = EntityType.IRON_GOLEM.create(level);
                 g.setNoAi(true);
                 g.setInvulnerable(true);
-                golems.add(spawn(g, C(14 + i * 2.5, -6, 40), 180f));
-                move(g, C(14 + i * 2.5, -6, 30), 80, 0, true);
+                golems.add(spawn(g, C(14 + i * 2.5, 0, 32.4), 180f));
+                move(g, C(13.5 + i * 3, 0, 26), 110, 0, true);
             }
-            sound(SoundEvents.VILLAGER_AMBIENT, C(16.5, -4, 30), 4f, 1f);
-            shot(C(16.5, 5, 18), C(16.5, 4, 20), C(16.5, -2, 30), C(16.5, 0, 28), 90);
+            sound(SoundEvents.VILLAGER_AMBIENT, C(16.5, 1, 30), 4f, 1f);
         });
-        at(march + 90, () -> {
-            for (int i = 0; i < crowd.size(); i++) {
-                move(crowd.get(i), C(5 + (i % 4) * 1.6 + (i % 4 >= 2 ? 6 : 0), 0, 14.5 + (i / 4) * 1.7), 45, 0, true);
+        // Surround him
+        final int around = gate + 125;
+        at(around, () -> {
+            for (int i = 0; i < police.size(); i++) {
+                double angle = i * Math.PI * 2 / police.size();
+                double r = 2.0 + (i % 2) * 0.8;
+                move(police.get(i), spot.add(Math.cos(angle) * r, 0, Math.sin(angle) * r), 45, 0, true);
             }
-            for (int i = 0; i < golems.size(); i++) move(golems.get(i), C(14 + i * 2.5, 0, 24), 45, 0, true);
-            still(C(10.5, 6, 25), C(10.5, 0.5, 14), 80);
+            Vec3 look = spot.add(0, 1, 0);
+            still(clear(look, spot.add(6, 5, 8)), look, 60);
         });
-        at(march + 140, () -> {
-            crowd.forEach(v -> face(v, doom.position()));
-            face(doom, C(10.5, 0, 16));
-            sound(SoundEvents.VILLAGER_NO, C(10.5, 0, 15), 4f, 1f);
-            still(C(8.5, 2.2, 12.8), C(8, 1.4, 15), 60);
+        at(around + 48, () -> {
+            police.forEach(p -> {
+                p.setAnim(DoomVillain.TALK);
+                face(p, spot);
+            });
+            face(doom, police.get(0).position());
+            doom.setAnim(DoomVillain.IDLE);
+            Vec3 look = spot.add(0, 1.5, 0);
+            still(clear(look, spot.add(-3, 2.5, 4.5)), look, 200);
         });
-        t = talk(march + 140, 5, 3);
-        at(t, () -> still(C(12.5, 2, 25.2), C(10.5, 1.4, 22.6), 70));
+        t = talk(around + 50, 5, 6);
+        t = talk(t, 5, 7);
+        t = talk(t, 5, 8);
+
+        // The beating
+        final int beat = t;
+        at(beat, () -> {
+            police.forEach(p -> p.setAnim(DoomVillain.HIT));
+            doom.setAnim(DoomVillain.FALL);
+            Vec3 look = spot.add(0, 1, 0);
+            shot(clear(look, spot.add(5, 4, 5)), clear(look, spot.add(-5, 4, 5)), look, look, 80);
+        });
+        for (int i = 0; i < 80; i += 8) {
+            at(beat + i, () -> {
+                particles(ParticleTypes.CRIT, doom.position().add(0, 1.3, 0), 15, 0.4, 0.3);
+                sound(SoundEvents.PLAYER_ATTACK_STRONG, doom.position(), 3f, 0.8f + level.random.nextFloat() * 0.4f);
+                sound(SoundEvents.VILLAGER_NO, doom.position(), 1f, 1.3f);
+            });
+        }
+        t = beat + 85;
+        at(t, () -> {
+            police.forEach(p -> p.setAnim(DoomVillain.IDLE));
+            doom.setAnim(DoomVillain.IDLE);
+            Vec3 look = police.get(0).position().add(0, 1.5, 0);
+            still(clear(look, look.add(look.subtract(doom.position()).normalize().scale(-2.5).add(0, 0.5, 0))), look, 50);
+        });
+        t = talk(t, 5, 3);
+        onMe(t, 60);
         t = talk(t, 5, 4);
 
         // Golem launch
         final int go = t;
         at(go, () -> {
-            IronGolem g = golems.get(0);
-            move(g, C(10.5, 0, 13.6), 30, 0, true);
-            shot(C(17, 3, 18), C(17, 3, 17), C(11, 1.5, 13), C(10.5, 1.5, 12.5), 40);
+            move(golems.get(0), spot.add(0, 0, 1.6), 30, 0, true);
+            Vec3 look = spot.add(0, 1.5, 0);
+            still(clear(look, spot.add(7, 3, 4)), look, 40);
         });
         at(go + 34, () -> {
             IronGolem g = golems.get(0);
@@ -555,9 +588,10 @@ public class Scenes {
         });
         at(go + 40, () -> {
             doom.setAnim(DoomVillain.LAUNCHED);
-            move(doom, C(10.5, 70, -10), 90, 0, false);
+            move(doom, spot.add(0, 70, -22), 90, 0, false);
             boom(doom.position().add(0, 1, 0));
-            shot(C(20, 2, 26), C(20, 2, 26), C(10.5, 2, 12), C(10.5, 60, -5), 90);
+            Vec3 cam = spot.add(9, 1.5, 12);
+            shot(cam, cam, spot.add(0, 2, 0), spot.add(0, 60, -17), 90);
         });
         for (int i = 42; i < 130; i += 2) at(go + i, () -> particles(ParticleTypes.CLOUD, doom.position(), 6, 0.2, 0.01));
         talk(go + 45, 5, 5);
@@ -566,8 +600,9 @@ public class Scenes {
             particles(ParticleTypes.FIREWORK, doom.position(), 80, 0.5, 0.2);
             doom.discard();
             Net.clearSky(player);
-            sound(SoundEvents.VILLAGER_CELEBRATE, C(10, 0, 15), 4f, 1f);
-            shot(C(3, 5, 24), C(5, 4, 22), C(10, 1, 15), C(10, 1, 15), 60);
+            sound(SoundEvents.VILLAGER_CELEBRATE, spot, 4f, 1f);
+            Vec3 look = spot.add(0, 1, 0);
+            still(clear(look, spot.add(6, 4, 8)), look, 60);
         });
         return go + 185;
     }
@@ -576,7 +611,6 @@ public class Scenes {
     private static int ending() {
         removeRoof(false);
         time(11500);
-        movePlayer(P(8, 1, 13), 0f);
         int t = 10;
         at(1, () -> shot(P(14, 8, 26), P(9.5, 3.5, 18), P(8, 4, 6), P(8, 2.5, 12), Timing.ticks(6, 1) + 10));
         t = talk(t, 6, 1) + 5;
@@ -584,7 +618,6 @@ public class Scenes {
         final int knock = t;
         at(knock, () -> {
             doors(false);
-            movePlayer(P(8, 1, 7.5), 0f);
             still(P(10.5, 3, 4), P(8, 1.8, 10), 70);
         });
         for (int i = 0; i < 3; i++) {
@@ -597,7 +630,6 @@ public class Scenes {
             ItemEntity paper = new ItemEntity(level, 0, 0, 0, new ItemStack(Items.PAPER));
             paper.setNeverPickUp();
             spawn(paper, P(8, 1.1, 11.6), 0f);
-            walkPlayer(P(8, 1, 7.5), P(8, 1, 9.5), 30, 0f);
             shot(P(9.5, 3, 14), P(8.8, 2.4, 13), P(8, 1.2, 11.6), P(8, 1.2, 11.6), 60);
         });
         t += 45;
@@ -605,13 +637,35 @@ public class Scenes {
         at(note, () -> Net.note(player, Script.NOTE, 100));
         t = note + 108;
         at(t, () -> {
-            movePlayer(P(8, 1, 12), 0f);
             shot(P(8, 2.6, 16), P(8, 9, 30), P(8, 2.4, 12), P(8, 4, 8), Timing.ticks(6, 2));
         });
         return talk(t, 6, 2) + 30;
     }
 
     // ================================================================ set pieces
+
+    /** Pulls a camera position forward if a wall is between it and what it looks at. */
+    private static Vec3 clear(Vec3 look, Vec3 camera) {
+        HitResult hit = level.clip(new ClipContext(look, camera,
+                ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
+        if (hit.getType() == HitResult.Type.MISS) return camera;
+        return hit.getLocation().lerp(look, 0.1);
+    }
+
+    /** At time t, film yourself from the front, wherever you are standing. */
+    private static void onMe(int t, int ticks) {
+        at(t, () -> {
+            Vec3 eyes = player.position().add(0, 1.5, 0);
+            Vec3 ahead = Vec3.directionFromRotation(0f, player.getYRot());
+            Vec3 camera = eyes.add(ahead.x * 3.2 - ahead.z * 0.7, 0.4, ahead.z * 3.2 + ahead.x * 0.7);
+            still(clear(eyes, camera), eyes.add(0, -0.2, 0), ticks);
+        });
+    }
+
+    private static BlockPos pitPos() {
+        House.Data data = House.data(level);
+        return data.pit != null ? data.pit : pos(C(16.5, 0, 12.5));
+    }
 
     private static void boom(Vec3 p) {
         particles(ParticleTypes.EXPLOSION_EMITTER, p, 1, 0, 0);
@@ -643,7 +697,7 @@ public class Scenes {
     }
 
     private static void blowStatue() {
-        BlockPos[] box = House.statueBounds(level, origin);
+        BlockPos[] box = House.statueBounds(level, House.data(level));
         if (box == null) return;
         List<BlockPos> blocks = new ArrayList<>();
         for (BlockPos p : BlockPos.betweenClosed(box[0], box[1])) {
@@ -667,12 +721,19 @@ public class Scenes {
 
     private static final DustParticleOptions GREEN = new DustParticleOptions(new Vector3f(0.15f, 1f, 0.25f), 2f);
 
+    private static final DustParticleOptions BLUE = new DustParticleOptions(new Vector3f(0.2f, 0.5f, 1f), 2f);
+
     private static void greenSky(int fadeTicks) {
         Net.sky(player, 0.03f, 0.30f, 0.08f, fadeTicks, true);
     }
 
     /** A round green portal facing north-south. Grows from time t and closes after "open" ticks. */
     private static void openPortal(int t, Vec3 centre, int radius, int open) {
+        openPortal(t, centre, radius, open, Blocks.VERDANT_FROGLIGHT, Blocks.LIME_STAINED_GLASS, GREEN);
+    }
+
+    private static void openPortal(int t, Vec3 centre, int radius, int open, Block rim, Block fill,
+                                   DustParticleOptions dust) {
         final List<BlockPos> placed = new ArrayList<>();
         BlockPos c = pos(centre);
         for (int step = 1; step <= radius; step++) {
@@ -683,7 +744,7 @@ public class Scenes {
                         BlockPos p = c.offset(x, y, 0);
                         double d = Math.sqrt(x * x + y * y);
                         if (d > r + 0.4 || !(level.getBlockState(p).isAir() || placed.contains(p))) continue;
-                        temp(p, (d > r - 0.6 ? Blocks.VERDANT_FROGLIGHT : Blocks.LIME_STAINED_GLASS).defaultBlockState());
+                        temp(p, (d > r - 0.6 ? rim : fill).defaultBlockState());
                         placed.add(p);
                     }
                 }
@@ -695,26 +756,26 @@ public class Scenes {
             at(t + i, () -> {
                 for (int k = 0; k < 24; k++) {
                     double a = turn + k * Math.PI / 12;
-                    particles(GREEN, centre.add(Math.cos(a) * (radius + 0.8), Math.sin(a) * (radius + 0.8), 0), 1, 0, 0);
+                    particles(dust, centre.add(Math.cos(a) * (radius + 0.8), Math.sin(a) * (radius + 0.8), 0), 1, 0, 0);
                 }
             });
         }
         at(t + open, () -> {
             placed.forEach(Director::undo);
-            particles(GREEN, centre, 80, radius * 0.6, 0);
+            particles(dust, centre, 80, radius * 0.6, 0);
             sound(SoundEvents.ENDERMAN_TELEPORT, centre, 3f, 0.6f);
         });
     }
 
     /** The statue blast also takes the right half of the castle with it. */
     private static void damageCastle(boolean explode) {
-        BlockPos base = House.Part.CASTLE.origin(origin);
+        BlockPos base = House.Part.CASTLE.origin(House.data(level));
         int count = 0;
-        for (int y = 21; y >= 7; y--) {
+        for (int y = 21; y >= House.FLOOR + 1; y--) {
             for (int x = 20; x < 33; x++) {
                 for (int z = 0; z < 30; z++) {
                     // jagged edge
-                    if (x < 23 && (x + y + z) % 3 != 0 && y < 10) continue;
+                    if (x < 23 && (x + y + z) % 3 != 0 && y < 7) continue;
                     BlockPos pos = base.offset(x, y, z);
                     if (level.getBlockState(pos).isAir()) continue;
                     if (explode && ++count % 6 == 0) {
@@ -758,23 +819,22 @@ public class Scenes {
         field.clear();
     }
 
-    private static void removeChickens() {
-        List<Entity> gone = new ArrayList<>();
-        for (Entity e : level.getAllEntities()) {
-            if ((e instanceof Chicken || e instanceof ItemEntity) && e.getTags().contains(TAG)) gone.add(e);
-        }
-        gone.forEach(Entity::discard);
-    }
-
-    private static void openPit() {
+    private static void openPit(BlockPos cake) {
         BlockState air = Blocks.AIR.defaultBlockState();
-        for (int x = 15; x <= 17; x++) {
-            for (int z = 11; z <= 13; z++) {
-                temp(pos(C(x, 0, z)), air);
-                temp(pos(C(x, -1, z)), air);
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                for (int y = 0; y >= -3; y--) temp(cake.offset(x, y, z), air);
             }
         }
-        particles(ParticleTypes.POOF, C(16.5, -0.5, 12.5), 40, 0.8, 0.05);
+        particles(ParticleTypes.POOF, Vec3.atBottomCenterOf(cake), 40, 0.8, 0.05);
+    }
+
+    private static void undoPit(BlockPos cake) {
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                for (int y = -3; y <= 0; y++) undo(cake.offset(x, y, z));
+            }
+        }
     }
 
     private static void doors(boolean open) {

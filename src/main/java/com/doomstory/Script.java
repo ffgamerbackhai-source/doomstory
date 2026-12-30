@@ -39,7 +39,10 @@ public class Script {
                     {"Aap", "Pehle kab kiya tha?"},
                     {"Villager", "Hmmm!"},
                     {"Aap", "Tarjuma: “Is ne hamare emerald bhi le liye thay.”"},
-                    {"Doom", "DOOM wapas aayegaaaaa!"}
+                    {"Doom", "DOOM wapas aayegaaaaa!"},
+                    {"Police", "Hmmm! Jagah ka kiraya kyun nahi diya?"},
+                    {"Doom", "DOOM kiraya nahi deta!"},
+                    {"Police", "Hmmm!! To challan bhi hoga aur pitai bhi!"}
             },
             { // 6: Ending
                     {"Aap", "To doston, duniya bach gayi. Ghar nahi bacha, lekin duniya bach gayi."},

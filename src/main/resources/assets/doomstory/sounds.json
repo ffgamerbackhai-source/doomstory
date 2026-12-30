@@ -246,5 +246,29 @@
     "stream": true
    }
   ]
+ },
+ "voice.s5_line6": {
+  "sounds": [
+   {
+    "name": "doomstory:voice/s5_line6",
+    "stream": true
+   }
+  ]
+ },
+ "voice.s5_line7": {
+  "sounds": [
+   {
+    "name": "doomstory:voice/s5_line7",
+    "stream": true
+   }
+  ]
+ },
+ "voice.s5_line8": {
+  "sounds": [
+   {
+    "name": "doomstory:voice/s5_line8",
+    "stream": true
+   }
+  ]
  }
 }

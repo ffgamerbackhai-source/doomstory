@@ -42,6 +42,29 @@ public class ClientSetup {
         }
     }
 
+    private static class PoliceModel extends GeoModel<DoomVillain> {
+        @Override
+        public ResourceLocation getModelResource(DoomVillain e) {
+            return id("geo/police.geo.json");
+        }
+
+        @Override
+        public ResourceLocation getTextureResource(DoomVillain e) {
+            return id("textures/entity/police.png");
+        }
+
+        @Override
+        public ResourceLocation getAnimationResource(DoomVillain e) {
+            return id("animations/police.animation.json");
+        }
+    }
+
+    private static class PoliceRenderer extends GeoEntityRenderer<DoomVillain> {
+        PoliceRenderer(EntityRendererProvider.Context context) {
+            super(context, new PoliceModel());
+        }
+    }
+
     @SubscribeEvent
     public static void keys(RegisterKeyMappingsEvent event) {
         event.register(ClientScene.CAMERA_KEY);
@@ -50,5 +73,6 @@ public class ClientSetup {
     @SubscribeEvent
     public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(Registry.DOOM.get(), DoomRenderer::new);
+        event.registerEntityRenderer(Registry.POLICE.get(), PoliceRenderer::new);
     }
 }

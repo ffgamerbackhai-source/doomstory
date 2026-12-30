@@ -22,6 +22,13 @@ public class Registry {
                     .updateInterval(1)
                     .build("doom"));
 
+    public static final RegistryObject<EntityType<DoomVillain>> POLICE = ENTITIES.register("police",
+            () -> EntityType.Builder.of(DoomVillain::new, MobCategory.MISC)
+                    .sized(0.6f, 1.95f)
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .build("police"));
+
     // One sound slot per spoken line, plus the cake scene music
     static {
         for (int s = 0; s < Script.SCENES.length; s++) {
@@ -37,5 +44,6 @@ public class Registry {
 
     public static void attributes(EntityAttributeCreationEvent event) {
         event.put(DOOM.get(), DoomVillain.attributes().build());
+        event.put(POLICE.get(), DoomVillain.attributes().build());
     }
 }

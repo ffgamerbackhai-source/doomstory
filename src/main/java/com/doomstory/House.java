@@ -5,6 +5,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -17,6 +19,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.saveddata.SavedData;
 
+import java.util.Arrays;
+
 /**
  * All the sets: house, half-built castle (with the cake pit inside) and statue site.
  * The house origin is the anchor; everything else is placed relative to it.
@@ -27,44 +31,61 @@ public class House {
     public static final int ROOF_Y = 5;
 
     public enum Part {
-        HOUSE("house", new Vec3i(0, 0, 0), new Vec3i(16, 12, 14)),
-        CASTLE("castle", new Vec3i(400, 0, -8), new Vec3i(33, 22, 30)),
-        STATUE("statue_site", new Vec3i(440, 1, -4), new Vec3i(32, 100, 12));
+        HOUSE("house", new Vec3i(16, 12, 14)),
+        CASTLE("castle", new Vec3i(33, 22, 30)),
+        STATUE("statue_site", new Vec3i(32, 100, 12));
 
         public final String id;
-        public final Vec3i offset, size;
+        public final Vec3i size;
 
-        Part(String id, Vec3i offset, Vec3i size) {
+        Part(String id, Vec3i size) {
             this.id = id;
-            this.offset = offset;
             this.size = size;
         }
 
-        public BlockPos origin(BlockPos anchor) {
-            return anchor.offset(offset);
+        /** North-west bottom corner. Castle and statue sit on the ground found at /doom build. */
+        public BlockPos origin(Data d) {
+            return switch (this) {
+                case HOUSE -> d.origin;
+                case CASTLE -> new BlockPos(d.origin.getX() + CASTLE_X, d.castleGround - FLOOR, d.origin.getZ() + CASTLE_Z);
+                case STATUE -> new BlockPos(d.origin.getX() + STATUE_X, d.statueGround + 1, d.origin.getZ() + STATUE_Z);
+            };
         }
     }
 
+    public static final int CASTLE_X = 400, CASTLE_Z = -8, STATUE_X = 440, STATUE_Z = -4;
+    /** Height of the castle floor inside its box; the layers below hold the pit. */
+    public static final int FLOOR = 3;
+
     public static class Data extends SavedData {
         public BlockPos origin;
+        /** Where the cake (and so the trap) is. Null = in front of the throne. */
+        public BlockPos pit;
+        public int castleGround, statueGround;
         /** True once a scene has changed the sets, even after quitting the world. */
         public boolean dirty;
-        /** True once the castle and statue exist. */
+        /** True once the sets of this version exist. */
         public boolean complete;
 
         static Data load(CompoundTag tag) {
             Data d = new Data();
             if (tag.contains("origin")) d.origin = BlockPos.of(tag.getLong("origin"));
+            if (tag.contains("pit")) d.pit = BlockPos.of(tag.getLong("pit"));
+            d.castleGround = tag.getInt("castleGround");
+            d.statueGround = tag.getInt("statueGround");
             d.dirty = tag.getBoolean("dirty");
-            d.complete = tag.getBoolean("complete");
+            d.complete = tag.getBoolean("v4");
             return d;
         }
 
         @Override
         public CompoundTag save(CompoundTag tag) {
             if (origin != null) tag.putLong("origin", origin.asLong());
+            if (pit != null) tag.putLong("pit", pit.asLong());
+            tag.putInt("castleGround", castleGround);
+            tag.putInt("statueGround", statueGround);
             tag.putBoolean("dirty", dirty);
-            tag.putBoolean("complete", complete);
+            tag.putBoolean("v4", complete);
             return tag;
         }
     }
@@ -75,21 +96,21 @@ public class House {
 
     // ---------------------------------------------------------------- saving
 
-    public static boolean save(ServerLevel level, BlockPos anchor) {
+    public static boolean save(ServerLevel level, Data data) {
         StructureTemplateManager manager = level.getServer().getStructureManager();
         boolean ok = true;
         for (Part part : new Part[]{Part.HOUSE, Part.CASTLE}) {
             ResourceLocation id = new ResourceLocation(DoomStory.MODID, part.id);
             StructureTemplate template = manager.getOrCreate(id);
-            template.fillFromWorld(level, part.origin(anchor), part.size, false, Blocks.STRUCTURE_VOID);
+            template.fillFromWorld(level, part.origin(data), part.size, false, Blocks.STRUCTURE_VOID);
             ok &= manager.save(id);
         }
         return ok;
     }
 
-    public static void restore(ServerLevel level, BlockPos anchor) {
+    public static void restore(ServerLevel level, Data data) {
         for (Part part : new Part[]{Part.HOUSE, Part.CASTLE}) {
-            BlockPos at = part.origin(anchor);
+            BlockPos at = part.origin(data);
             level.getServer().getStructureManager().get(new ResourceLocation(DoomStory.MODID, part.id))
                     .ifPresent(t -> t.placeInWorld(level, at, at, new StructurePlaceSettings(), level.random, FLAGS));
         }
@@ -97,12 +118,65 @@ public class House {
 
     // ---------------------------------------------------------------- building
 
-    public static void build(ServerLevel level, BlockPos anchor) {
-        buildHouse(level, Part.HOUSE.origin(anchor));
-        buildCastle(level, Part.CASTLE.origin(anchor));
-        saveStatue(level, anchor);
-        clearStatue(level, anchor);
-        save(level, anchor);
+    public static void build(ServerLevel level, Data data) {
+        data.castleGround = ground(level, data.origin.offset(CASTLE_X, 0, CASTLE_Z), 33, 30);
+        data.statueGround = ground(level, data.origin.offset(STATUE_X, 0, STATUE_Z), 32, 12);
+        data.pit = null;
+        saveStatue(level, data);
+        buildHouse(level, data.origin);
+        buildCastle(level, Part.CASTLE.origin(data));
+        clearStatue(level, data);
+        BlockPos pad = Part.STATUE.origin(data).below();
+        fill(level, pad, -1, 0, -1, 32, 0, 12, Blocks.GRASS_BLOCK.defaultBlockState());
+        foundation(level, pad, 32, 12);
+        save(level, data);
+    }
+
+    /** Middle height of the natural ground under an area, ignoring anything built on it. */
+    private static int ground(ServerLevel level, BlockPos corner, int width, int depth) {
+        int[] heights = new int[25];
+        for (int i = 0; i < 25; i++) {
+            int x = corner.getX() + (i % 5) * (width - 1) / 4;
+            int z = corner.getZ() + (i / 5) * (depth - 1) / 4;
+            level.getChunk(x >> 4, z >> 4); // load it, or the height is unknown
+            BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(
+                    x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
+            while (p.getY() > level.getMinBuildHeight() + 3 && !natural(level.getBlockState(p))) p.move(Direction.DOWN);
+            heights[i] = p.getY();
+        }
+        Arrays.sort(heights);
+        return heights[12];
+    }
+
+    private static boolean natural(BlockState s) {
+        return s.is(BlockTags.DIRT) || s.is(BlockTags.SAND) || s.is(BlockTags.BASE_STONE_OVERWORLD)
+                || s.is(Blocks.GRAVEL) || s.is(Blocks.BEDROCK);
+    }
+
+    /** Fills the gap under a set when the land is lower than the set. */
+    private static void foundation(ServerLevel level, BlockPos corner, int width, int depth) {
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < depth; z++) {
+                for (int y = 1; y <= 16; y++) {
+                    BlockPos p = corner.offset(x, -y, z);
+                    if (p.getY() < level.getMinBuildHeight() || !level.getBlockState(p).canBeReplaced()) break;
+                    level.setBlock(p, Blocks.DIRT.defaultBlockState(), FLAGS);
+                }
+            }
+        }
+    }
+
+    /** The first cake on the castle floor, or null. */
+    public static BlockPos findCake(ServerLevel level, Data data) {
+        BlockPos o = Part.CASTLE.origin(data);
+        for (int y = FLOOR + 1; y <= FLOOR + 3; y++) {
+            for (int x = 0; x < Part.CASTLE.size.getX(); x++) {
+                for (int z = 0; z < Part.CASTLE.size.getZ(); z++) {
+                    if (level.getBlockState(o.offset(x, y, z)).is(Blocks.CAKE)) return o.offset(x, y, z);
+                }
+            }
+        }
+        return null;
     }
 
     private static void set(ServerLevel level, BlockPos o, int x, int y, int z, BlockState state) {
@@ -184,29 +258,18 @@ public class House {
         set(level, o, x, 2, z, base.setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
     }
 
-    /** Raised half-built castle. Floor blocks are at y = 6; the pit is hidden under x 15..17, z 11..13. */
+    /** Half-built castle standing on the ground. Floor blocks are at y = 3. */
     private static void buildCastle(ServerLevel level, BlockPos o) {
-        BlockState air = Blocks.AIR.defaultBlockState();
         BlockState brick = Blocks.STONE_BRICKS.defaultBlockState();
         BlockState cracked = Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
-        BlockState dark = Blocks.DEEPSLATE_BRICKS.defaultBlockState();
-        BlockState floor = Blocks.POLISHED_DEEPSLATE.defaultBlockState();
 
         clear(level, o, Part.CASTLE.size);
-        fill(level, o, 0, 0, 0, 32, 0, 29, Blocks.COARSE_DIRT.defaultBlockState());
-        fill(level, o, 2, 0, 2, 30, 5, 24, dark);
-        fill(level, o, 2, 6, 2, 30, 6, 24, floor);
-        fill(level, o, 15, 1, 11, 17, 5, 13, air); // the pit
+        fill(level, o, 0, 0, 0, 32, 2, 29, Blocks.DIRT.defaultBlockState());
+        fill(level, o, 0, 3, 0, 32, 3, 29, Blocks.GRASS_BLOCK.defaultBlockState());
+        fill(level, o, 2, 3, 2, 30, 3, 24, Blocks.POLISHED_DEEPSLATE.defaultBlockState());
+        fill(level, o, 13, 3, 25, 19, 3, 29, Blocks.STONE_BRICKS.defaultBlockState()); // path to the gate
+        foundation(level, o, 33, 30);
 
-        // Front stairs
-        BlockState stair = Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH);
-        for (int i = 0; i < 5; i++) {
-            int top = 5 - i;
-            if (top > 0) fill(level, o, 13, 0, 25 + i, 19, top - 1, 25 + i, dark);
-            fill(level, o, 13, top, 25 + i, 19, top, 25 + i, stair);
-        }
-
-        // Ragged walls: {from, to} along each edge with a different height per column
         for (int x = 2; x <= 30; x++) {
             column(level, o, x, 2, 7 + (x % 7 == 0 ? 1 : 0), brick, cracked);
             if (x < 13 || x > 19) column(level, o, x, 24, 2 + (x * 3 % 4), brick, cracked);
@@ -219,29 +282,25 @@ public class House {
         tower(level, o, 28, 0, 9, false);
         tower(level, o, 0, 22, 8, false);
         tower(level, o, 28, 22, 6, false);
-        for (int y = 7; y <= 11; y++) {
+        for (int y = 4; y <= 8; y++) {
             set(level, o, 27, y, 6, Blocks.SCAFFOLDING.defaultBlockState());
             set(level, o, 27, y, 9, Blocks.SCAFFOLDING.defaultBlockState());
         }
 
         // Throne, carpet and lights
-        fill(level, o, 14, 7, 3, 18, 7, 5, Blocks.POLISHED_BLACKSTONE.defaultBlockState());
-        fill(level, o, 15, 8, 3, 17, 11, 3, Blocks.RED_WOOL.defaultBlockState());
-        set(level, o, 15, 8, 4, Blocks.GOLD_BLOCK.defaultBlockState());
-        set(level, o, 17, 8, 4, Blocks.GOLD_BLOCK.defaultBlockState());
-        set(level, o, 16, 12, 3, Blocks.GOLD_BLOCK.defaultBlockState());
-        for (int z = 6; z <= 24; z++) {
-            if (z < 11 || z > 13) set(level, o, 16, 7, z, Blocks.RED_CARPET.defaultBlockState());
-        }
+        fill(level, o, 14, 4, 3, 18, 4, 5, Blocks.POLISHED_BLACKSTONE.defaultBlockState());
+        fill(level, o, 15, 5, 3, 17, 8, 3, Blocks.RED_WOOL.defaultBlockState());
+        set(level, o, 15, 5, 4, Blocks.GOLD_BLOCK.defaultBlockState());
+        set(level, o, 17, 5, 4, Blocks.GOLD_BLOCK.defaultBlockState());
+        set(level, o, 16, 9, 3, Blocks.GOLD_BLOCK.defaultBlockState());
+        for (int z = 6; z <= 24; z++) set(level, o, 16, 4, z, Blocks.RED_CARPET.defaultBlockState());
         for (int z = 5; z <= 21; z += 8) {
-            for (int x : new int[]{6, 26}) {
-                set(level, o, x, 6, z, Blocks.SEA_LANTERN.defaultBlockState());
-            }
+            for (int x : new int[]{6, 26}) set(level, o, x, 3, z, Blocks.SEA_LANTERN.defaultBlockState());
         }
     }
 
     private static void column(ServerLevel level, BlockPos o, int x, int z, int height, BlockState a, BlockState b) {
-        for (int y = 7; y < 7 + height; y++) {
+        for (int y = 4; y < 4 + height; y++) {
             set(level, o, x, y, z, (x * 31 + y * 17 + z * 13) % 6 == 0 ? b : a);
         }
     }
@@ -251,8 +310,8 @@ public class House {
             for (int z = 0; z <= 4; z++) {
                 boolean edge = x == 0 || x == 4 || z == 0 || z == 4;
                 if (!edge) continue;
-                int top = finished ? height + 6 : height + 6 - ((x + z) % 3);
-                for (int y = 1; y <= top; y++) set(level, o, x0 + x, y, z0 + z, Blocks.STONE_BRICKS.defaultBlockState());
+                int top = finished ? height + 3 : height + 3 - ((x + z) % 3);
+                for (int y = 4; y <= top; y++) set(level, o, x0 + x, y, z0 + z, Blocks.STONE_BRICKS.defaultBlockState());
                 if (finished && (x + z) % 2 == 0) {
                     set(level, o, x0 + x, top + 1, z0 + z, Blocks.DEEPSLATE_BRICKS.defaultBlockState());
                 }
@@ -265,8 +324,8 @@ public class House {
     private static final ResourceLocation MY_STATUE = new ResourceLocation(DoomStory.MODID, "statue_mine");
 
     /** Smallest box {min, max} around the blocks in the statue area, or null if it is empty. */
-    public static BlockPos[] statueBounds(ServerLevel level, BlockPos anchor) {
-        BlockPos o = Part.STATUE.origin(anchor);
+    public static BlockPos[] statueBounds(ServerLevel level, Data data) {
+        BlockPos o = Part.STATUE.origin(data);
         int x1 = 999, y1 = 999, z1 = 999, x2 = -1, y2 = -1, z2 = -1;
         for (int x = 0; x < Part.STATUE.size.getX(); x++) {
             for (int y = 0; y < Part.STATUE.size.getY(); y++) {
@@ -285,21 +344,21 @@ public class House {
     }
 
     /** Keeps a copy of your statue so the explosion can be retaken. Does nothing if the area is empty. */
-    public static void saveStatue(ServerLevel level, BlockPos anchor) {
-        if (statueBounds(level, anchor) == null) return;
+    public static void saveStatue(ServerLevel level, Data data) {
+        if (statueBounds(level, data) == null) return;
         StructureTemplateManager manager = level.getServer().getStructureManager();
         manager.getOrCreate(MY_STATUE)
-                .fillFromWorld(level, Part.STATUE.origin(anchor), Part.STATUE.size, false, Blocks.STRUCTURE_VOID);
+                .fillFromWorld(level, Part.STATUE.origin(data), Part.STATUE.size, false, Blocks.STRUCTURE_VOID);
         manager.save(MY_STATUE);
     }
 
-    public static void restoreStatue(ServerLevel level, BlockPos anchor) {
-        BlockPos at = Part.STATUE.origin(anchor);
+    public static void restoreStatue(ServerLevel level, Data data) {
+        BlockPos at = Part.STATUE.origin(data);
         level.getServer().getStructureManager().get(MY_STATUE)
                 .ifPresent(t -> t.placeInWorld(level, at, at, new StructurePlaceSettings(), level.random, FLAGS));
     }
 
-    public static void clearStatue(ServerLevel level, BlockPos anchor) {
-        clear(level, Part.STATUE.origin(anchor), Part.STATUE.size);
+    public static void clearStatue(ServerLevel level, Data data) {
+        clear(level, Part.STATUE.origin(data), Part.STATUE.size);
     }
 }

@@ -35,9 +35,12 @@ public class DoomCommand {
                     ServerPlayer p = c.getSource().getPlayerOrException();
                     House.Data d = House.data(p.serverLevel());
                     if (d.origin == null) return fail(c.getSource(), "Pehle /doom build chalao.");
-                    House.clearStatue(p.serverLevel(), d.origin);
+                    House.clearStatue(p.serverLevel(), d);
                     return say(c.getSource(), "Statue ki jagah khali ho gayi.");
                 })))
+                .then(Commands.literal("tp")
+                        .then(Commands.literal("mahal").executes(c -> tp(c.getSource(), true)))
+                        .then(Commands.literal("ghar").executes(c -> tp(c.getSource(), false))))
                 .then(Commands.literal("mysubtitles")
                         .then(Commands.argument("on", BoolArgumentType.bool()).executes(c -> {
                             Director.mySubtitles = BoolArgumentType.getBool(c, "on");
@@ -68,9 +71,10 @@ public class DoomCommand {
         House.Data data = House.data(player.serverLevel());
         data.origin = origin;
         data.dirty = false;
+        House.build(player.serverLevel(), data);
         data.complete = true;
         data.setDirty();
-        House.build(player.serverLevel(), origin);
+        Director.giveDirt(player);
         return say(source, "Ghar aur mahal ban gaye. Ab: /doom play  ya  /doom scene 1");
     }
 
@@ -79,7 +83,7 @@ public class DoomCommand {
         House.Data data = House.data(player.serverLevel());
         if (data.origin == null || !data.complete) return fail(source, "Pehle /doom build chalao.");
         if (Director.isRunning() || data.dirty) return fail(source, "Pehle /doom reset, phir apni tabdeeli karke save karo.");
-        return House.save(player.serverLevel(), data.origin)
+        return House.save(player.serverLevel(), data)
                 ? say(source, "Set save ho gaya.")
                 : fail(source, "Save nahi ho saka, latest.log dekho.");
     }
@@ -88,7 +92,21 @@ public class DoomCommand {
         ServerPlayer player = source.getPlayerOrException();
         House.Data data = House.data(player.serverLevel());
         if (data.origin == null || !data.complete) return fail(source, "Pehle /doom build chalao.");
-        return Director.statueDone(player) ? 1 : fail(source, "Peele nishan ke andar pehle statue banao.");
+        String error = Director.done(player);
+        return error == null ? 1 : fail(source, error);
+    }
+
+    // Only when you ask for it: handy for retakes
+    private static int tp(CommandSourceStack source, boolean castle) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        House.Data data = House.data(player.serverLevel());
+        if (data.origin == null || !data.complete) return fail(source, "Pehle /doom build chalao.");
+        BlockPos o = data.origin;
+        double x = o.getX() + (castle ? House.CASTLE_X + 16.5 : 8);
+        double y = (castle ? data.castleGround : o.getY()) + 1;
+        double z = o.getZ() + (castle ? House.CASTLE_Z + 20.5 : 11.7);
+        player.teleportTo(player.serverLevel(), x, y, z, castle ? 180f : 0f, 0f);
+        return 1;
     }
 
     private static int scene(CommandSourceStack source, int number, boolean playAll) throws CommandSyntaxException {

@@ -2,7 +2,6 @@ package com.doomstory;
 
 import com.doomstory.net.Net;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Vec3i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
@@ -16,6 +15,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -52,7 +52,14 @@ public class Director {
     private static final TreeMap<Integer, List<Runnable>> timeline = new TreeMap<>();
     private static final Map<Entity, Move> moves = new LinkedHashMap<>();
     private static final Map<BlockPos, BlockState> temporary = new LinkedHashMap<>();
-    private static boolean running, autoplay, waiting;
+    private static boolean running, autoplay, pendingPlayAll;
+    /** Scene that is paused for your /doom done (0 = none). */
+    private static int waitingFor;
+    /** Scene that starts as soon as you get there yourself (0 = none). */
+    private static int pendingScene;
+    private static int castleGround;
+    /** True if the current script started from freshly restored sets. */
+    static boolean freshSets;
     private static int nextSceneIn;
     private static Long savedDayTime;
     private static ItemStack savedItem;
@@ -67,28 +74,70 @@ public class Director {
     // ---------------------------------------------------------------- control
 
     public static void start(ServerPlayer who, int scene, boolean playAll) {
-        begin(who, scene, playAll, () -> Scenes.load(scene));
+        if (near(who, scene)) {
+            begin(who, scene, playAll, () -> Scenes.load(scene), true);
+            return;
+        }
+        // No teleporting: wait until you walk or fly there
+        cleanup(who);
+        player = who;
+        pendingScene = scene;
+        pendingPlayAll = playAll;
+        lastScene = scene;
+        who.displayClientMessage(Component.literal((atCastle(scene) ? "Doom ke mahal (east)" : "Apne ghar")
+                + " tak khud jao, pohanchte hi scene " + scene + " shuru hoga."), false);
     }
 
-    /** "/doom done": Doom reacts to the statue you built. Returns false if there is no statue. */
-    public static boolean statueDone(ServerPlayer who) {
+    private static boolean atCastle(int scene) {
+        return scene == 4 || scene == 5;
+    }
+
+    private static boolean near(ServerPlayer who, int scene) {
+        BlockPos anchor = House.data(who.serverLevel()).origin;
+        boolean castle = atCastle(scene);
+        double dx = who.getX() - (anchor.getX() + (castle ? House.CASTLE_X + 16 : 8));
+        double dz = who.getZ() - (anchor.getZ() + (castle ? House.CASTLE_Z + 15 : 9));
+        double range = castle ? 60 : 45;
+        return dx * dx + dz * dz <= range * range;
+    }
+
+    /** "/doom done": continues after you built the statue or placed the cake. Returns an error or null. */
+    public static String done(ServerPlayer who) {
         ServerLevel where = who.serverLevel();
-        BlockPos anchor = House.data(where).origin;
-        boolean playAll = waiting && autoplay;
-        if (House.statueBounds(where, anchor) == null) House.restoreStatue(where, anchor); // retake
-        else House.saveStatue(where, anchor);
-        if (House.statueBounds(where, anchor) == null) return false;
-        begin(who, 3, playAll, Scenes::jobReaction);
-        return true;
+        House.Data data = House.data(where);
+        boolean retake = waitingFor == 0;
+        int scene = retake ? (lastScene == 4 ? 4 : 3) : waitingFor;
+        boolean playAll = !retake && autoplay;
+        if (!near(who, 5)) return "Pehle mahal ke paas jao.";
+        if (scene == 4) {
+            BlockPos cake = House.findCake(where, data);
+            if (cake == null && !retake) return "Pehle mahal ke farsh par cake rakho.";
+            if (cake != null) {
+                data.pit = cake;
+                data.setDirty();
+            }
+            begin(who, 4, playAll, Scenes::trap, retake);
+        } else {
+            if (House.statueBounds(where, data) == null) {
+                if (retake) House.restoreStatue(where, data);
+            } else {
+                House.saveStatue(where, data);
+            }
+            if (House.statueBounds(where, data) == null) return "Peele nishan ke andar pehle statue banao.";
+            begin(who, 3, playAll, Scenes::jobReaction, retake);
+        }
+        return null;
     }
 
-    private static void begin(ServerPlayer who, int scene, boolean playAll, IntSupplier script) {
+    private static void begin(ServerPlayer who, int scene, boolean playAll, IntSupplier script, boolean restore) {
         cleanup(who);
         level = who.serverLevel();
         player = who;
         House.Data data = House.data(level);
         origin = data.origin;
-        House.restore(level, origin);
+        castleGround = data.castleGround;
+        freshSets = restore;
+        if (restore) House.restore(level, data);
         data.dirty = true;
         data.setDirty();
 
@@ -98,27 +147,25 @@ public class Director {
         lastScene = scene;
         savedDayTime = level.getDayTime();
         time(6000);
-        player.getAbilities().flying = false;
-        player.onUpdateAbilities();
         Net.scene(player, true);
-        Vec3 before = player.position();
         int end = script.getAsInt();
         at(end, Director::finish);
-        if (player.position().distanceToSqr(before) > 100 * 100) {
-            tick = -60; // give the far-away area time to appear
-            Net.flash(player, 70);
-        }
     }
 
-    /** Stops the script so you can build the statue with your own hands. */
-    static void waitForStatue() {
+    /** Stops the script so you can do a part with your own hands. */
+    static void waitFor(int scene, String message) {
         running = false;
-        waiting = true;
+        waitingFor = scene;
         timeline.clear();
         moves.clear();
         Net.scene(player, false);
-        player.displayClientMessage(Component.literal(
-                "Peele nishan ke andar statue banao (chehra SOUTH ki taraf). Ban jaye to: /doom done"), false);
+        player.displayClientMessage(Component.literal(message), false);
+    }
+
+    /** Tops your inventory up to 64 dirt. */
+    static void giveDirt(ServerPlayer who) {
+        int have = who.getInventory().countItem(Items.DIRT);
+        if (have < 64) who.getInventory().add(new ItemStack(Items.DIRT, 64 - have));
     }
 
     private static void finish() {
@@ -137,7 +184,7 @@ public class Director {
         ServerLevel where = who.serverLevel();
         House.Data data = House.data(where);
         if (data.origin != null && data.complete) {
-            House.restore(where, data.origin);
+            House.restore(where, data);
             data.dirty = false;
             data.setDirty();
         }
@@ -146,7 +193,8 @@ public class Director {
     private static void cleanup(ServerPlayer who) {
         running = false;
         autoplay = false;
-        waiting = false;
+        waitingFor = 0;
+        pendingScene = 0;
         nextSceneIn = 0;
         timeline.clear();
         moves.clear();
@@ -187,8 +235,8 @@ public class Director {
 
     /** Point relative to the castle; h = 0 means standing on the castle floor. */
     static Vec3 C(double x, double h, double z) {
-        Vec3i castle = House.Part.CASTLE.offset;
-        return P(castle.getX() + x, 7 + h, castle.getZ() + z);
+        return new Vec3(origin.getX() + House.CASTLE_X + x, castleGround + 1 + h,
+                origin.getZ() + House.CASTLE_Z + z);
     }
 
     static void shot(Vec3 from, Vec3 to, Vec3 lookFrom, Vec3 lookTo, int ticks) {
@@ -315,6 +363,11 @@ public class Director {
             start(player, lastScene + 1, true);
             return;
         }
+        if (pendingScene > 0 && player != null && player.tickCount % 10 == 0 && near(player, pendingScene)) {
+            int scene = pendingScene;
+            begin(player, scene, pendingPlayAll, () -> Scenes.load(scene), true);
+            return;
+        }
         if (!running) return;
         tick++;
         Map.Entry<Integer, List<Runnable>> first;
@@ -351,7 +404,8 @@ public class Director {
     public static void onStopped(ServerStoppedEvent event) {
         running = false;
         autoplay = false;
-        waiting = false;
+        waitingFor = 0;
+        pendingScene = 0;
         nextSceneIn = 0;
         timeline.clear();
         moves.clear();
