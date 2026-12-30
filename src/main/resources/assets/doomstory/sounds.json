@@ -270,5 +270,29 @@
     "stream": true
    }
   ]
+ },
+ "voice.s3_line8": {
+  "sounds": [
+   {
+    "name": "doomstory:voice/s3_line8",
+    "stream": true
+   }
+  ]
+ },
+ "voice.s3_line9": {
+  "sounds": [
+   {
+    "name": "doomstory:voice/s3_line9",
+    "stream": true
+   }
+  ]
+ },
+ "voice.s4_line7": {
+  "sounds": [
+   {
+    "name": "doomstory:voice/s4_line7",
+    "stream": true
+   }
+  ]
  }
 }

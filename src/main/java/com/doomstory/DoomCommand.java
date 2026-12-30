@@ -31,6 +31,7 @@ public class DoomCommand {
                     return say(c.getSource(), "Set reset ho gaya.");
                 }))
                 .then(Commands.literal("done").executes(c -> done(c.getSource())))
+                .then(Commands.literal("tnt").executes(c -> tnt(c.getSource())))
                 .then(Commands.literal("statue").then(Commands.literal("clear").executes(c -> {
                     ServerPlayer p = c.getSource().getPlayerOrException();
                     House.Data d = House.data(p.serverLevel());
@@ -93,6 +94,14 @@ public class DoomCommand {
         House.Data data = House.data(player.serverLevel());
         if (data.origin == null || !data.complete) return fail(source, "Pehle /doom build chalao.");
         String error = Director.done(player);
+        return error == null ? 1 : fail(source, error);
+    }
+
+    private static int tnt(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        House.Data data = House.data(player.serverLevel());
+        if (data.origin == null || !data.complete) return fail(source, "Pehle /doom build chalao.");
+        String error = Director.tnt(player);
         return error == null ? 1 : fail(source, error);
     }
 

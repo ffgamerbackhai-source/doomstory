@@ -12,6 +12,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
+import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 @Mod.EventBusSubscriber(modid = DoomStory.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public class ClientSetup {
@@ -39,6 +40,8 @@ public class ClientSetup {
     private static class DoomRenderer extends GeoEntityRenderer<DoomVillain> {
         DoomRenderer(EntityRendererProvider.Context context) {
             super(context, new DoomModel());
+            addRenderLayer(new AutoGlowingGeoLayer<>(this)); // eyes and gems shine in the dark
+            withScale(1.15f);
         }
     }
 

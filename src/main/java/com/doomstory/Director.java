@@ -2,6 +2,8 @@ package com.doomstory;
 
 import com.doomstory.net.Net;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
+import org.joml.Vector3f;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
@@ -52,6 +54,8 @@ public class Director {
     private static final TreeMap<Integer, List<Runnable>> timeline = new TreeMap<>();
     private static final Map<Entity, Move> moves = new LinkedHashMap<>();
     private static final Map<BlockPos, BlockState> temporary = new LinkedHashMap<>();
+    private static final DustParticleOptions AURA =
+            new DustParticleOptions(new Vector3f(0.15f, 0.85f, 0.3f), 1.1f);
     private static boolean running, autoplay, pendingPlayAll;
     /** Scene that is paused for your /doom done (0 = none). */
     private static int waitingFor;
@@ -126,6 +130,13 @@ public class Director {
             if (House.statueBounds(where, data) == null) return "Peele nishan ke andar pehle statue banao.";
             begin(who, 3, playAll, Scenes::jobReaction, retake);
         }
+        return null;
+    }
+
+    /** "/doom tnt": the optional TNT plan. Returns an error or null. */
+    public static String tnt(ServerPlayer who) {
+        if (!near(who, 5)) return "Pehle mahal ke paas jao.";
+        begin(who, 4, false, Scenes::tntPlan, true);
         return null;
     }
 
@@ -370,6 +381,10 @@ public class Director {
         }
         if (!running) return;
         tick++;
+        // Doom's green aura
+        if (doom != null && doom.isAlive() && tick % 4 == 0) {
+            level.sendParticles(AURA, doom.getX(), doom.getY() + 0.5, doom.getZ(), 3, 0.45, 0.5, 0.45, 0);
+        }
         Map.Entry<Integer, List<Runnable>> first;
         while (running && (first = timeline.firstEntry()) != null && first.getKey() <= tick) {
             timeline.pollFirstEntry();

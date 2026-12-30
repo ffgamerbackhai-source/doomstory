@@ -45,3 +45,10 @@ Recording ke waqt F1 mat dabana, subtitles chhup jate hain.
   Marzi ho to: /doom tp mahal  ya  /doom tp ghar
 - Scene 4: cake khud rakho (mahal ke farsh par), phir /doom done. Murghiyan summon nahi hoti.
 - Scene 5: neela portal, police villagers, kiraye wala jhagra. Nayi voice files: s5_line6, 7, 8.
+
+## 0.5.0 mein naya
+- Blast ke baad aap cake ka wada karte hain, Doom "theek hai" keh kar portal se chala jata hai.
+  Aap cake rakhte hain, /doom done, Doom wapas aata hai aur trap mein girta hai.
+- TNT wala plan ab story se alag hai: /doom tnt (chahein to).
+- Doom: chamakti aankhein, thora bara qad, hara aura, gussa / soch / hansi animations.
+- Nayi voice files: s3_line8, s3_line9, s4_line7.

@@ -24,7 +24,9 @@ public class Script {
                     {"Aap", "Overtime ke saath?"},
                     {"Doom", "Ye kya hai?!"},
                     {"Aap", "Modern art, sir. Aap nahi samjhenge."},
-                    {"Doom", "...Ye bhi DOOM ke plan ka hissa tha."}
+                    {"Doom", "...Ye bhi DOOM ke plan ka hissa tha."},
+                    {"Aap", "Gussa mat ho bhai, main tumhare liye cake bana kar deta hoon."},
+                    {"Doom", "...Cake? Hmm... Theek hai. DOOM thori der mein wapas aayega!"}
             },
             { // 4: Jugaad plan
                     {"Aap (dheere se)", "Doston, is se larr kar nahi jeet sakte. Dimaag lagana parega. Aur mere paas dimaag... thora sa hai."},
@@ -32,7 +34,8 @@ public class Script {
                     {"Doom", "DOOM kisi se nahi darta... ye anday kis ne diye mere takht par?!"},
                     {"Aap", "Sir, birthday mubarak."},
                     {"Doom", "(khamoshi) ...Pehli baar kisi ne DOOM ko cake diya hai."},
-                    {"Doom", "DHOKA!"}
+                    {"Doom", "DHOKA!"},
+                    {"Doom", "DOOM wapas aa gaya! Kahan hai mera cake?"}
             },
             { // 5: Final fight
                     {"Doom", "Ab DOOM rehem nahi karega!"},

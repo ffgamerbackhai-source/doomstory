@@ -36,7 +36,7 @@ public class Scenes {
             case 1 -> hook();
             case 2 -> meeting();
             case 3 -> job();
-            case 4 -> plans();
+            case 4 -> cakeWait();
             case 5 -> fight();
             default -> ending();
         };
@@ -92,7 +92,7 @@ public class Scenes {
         t += 12;
 
         at(t, () -> {
-            doom.setAnim(DoomVillain.TALK);
+            doom.setAnim(DoomVillain.LAUGH);
             shot(P(8.6, 2.6, 9.6), P(8.2, 2.7, 8.8), P(8, 2.8, 6.5), P(8, 2.9, 6.5), Timing.ticks(1, 3));
         });
         t = talk(t, 1, 3);
@@ -240,7 +240,7 @@ public class Scenes {
         t += 80;
         at(t, () -> {
             face(doom, player.position());
-            doom.setAnim(DoomVillain.TALK);
+            doom.setAnim(DoomVillain.ANGRY);
             Vec3 d = doom.position();
             still(d.add(-4, 2, 1), d.add(0, 1.6, 0), 60);
         });
@@ -275,7 +275,36 @@ public class Scenes {
             doom.setAnim(DoomVillain.TALK);
             shot(C(14, 2.5, 21), C(13, 2.3, 20), C(12, 1.8, 16), C(12, 1.8, 16), 80);
         });
-        return talk(t + 3, 3, 7) + 20;
+        t = talk(t + 3, 3, 7) + 15;
+
+        // You calm him down with the cake promise (say it yourself)
+        at(t, () -> {
+            face(doom, player.position());
+            doom.setAnim(DoomVillain.ANGRY);
+        });
+        onMe(t, 100);
+        t = talk(t, 3, 8);
+        final int think = t;
+        at(think, () -> {
+            doom.setAnim(DoomVillain.THINK);
+            still(C(14, 2.5, 21), C(12, 1.8, 16), 100);
+        });
+        t = talk(think + 30, 3, 9) + 10;
+
+        final int leave = t;
+        openPortal(leave, C(12, 2.0, 12.5), 2, 70);
+        at(leave + 15, () -> {
+            doom.setAnim(DoomVillain.WALK);
+            move(doom, C(12, 0, 12.5), 40, 0, true);
+            still(C(16, 3, 20), C(12, 1.5, 13), 70);
+        });
+        at(leave + 56, () -> {
+            particles(GREEN, doom.position().add(0, 1.2, 0), 80, 0.5, 0);
+            doom.discard();
+        });
+        at(leave + 90, () -> waitFor(4,
+                "Doom chala gaya. Mahal ke farsh par apna cake rakho, phir: /doom done"));
+        return leave + 100;
     }
 
     private static void cage(boolean closed) {
@@ -301,8 +330,16 @@ public class Scenes {
         }
     }
 
-    // ================================================================ 4. Jugaad plans
-    private static int plans() {
+    // ================================================================ 4. The cake trap
+    private static int cakeWait() {
+        removeRoof(false);
+        damageCastle(false);
+        at(5, () -> waitFor(4, "Mahal ke farsh par apna cake rakho, phir: /doom done"));
+        return 20;
+    }
+
+    /** Extra, not part of the story any more: the TNT and force field plan (/doom tnt). */
+    static int tntPlan() {
         removeRoof(false);
         damageCastle(false);
         time(18000);
@@ -353,12 +390,9 @@ public class Scenes {
         onMe(t, 60);
         t = talk(t, 4, 2) + 10;
 
-        // Your turn: place the cake yourself
         at(t, () -> {
             unforceField();
-            move(doom, C(16.5, 1, 5.5), 1, 0, false);
             doom.setAnim(DoomVillain.IDLE);
-            waitFor(4, "Ab Doom ke mahal ke farsh par apna cake rakho, phir: /doom done");
         });
         return t + 20;
     }
@@ -380,18 +414,23 @@ public class Scenes {
         final Vec3 from = new Vec3(k.x + side.x * 4.5, C(0, 0, 0).y, k.z + side.z * 4.5);
         final Vec3 across = new Vec3(-side.z, 0, side.x);
 
-        spawnDoom(C(16.5, 1, 5.5), 0f, DoomVillain.TALK);
-        for (int i = 0; i < 8; i++) {
-            ItemEntity egg = new ItemEntity(level, 0, 0, 0, new ItemStack(Items.EGG));
-            egg.setNeverPickUp();
-            spawn(egg, C(14.8 + i * 0.45, 1.1, 5.6 + (i % 2) * 0.3), 0f);
-        }
-        at(1, () -> shot(C(18, 3.2, 9), C(17.5, 3, 8.2), C(16.5, 1.8, 5.5), C(16.5, 1.8, 5.5), 110));
-        int t = talk(10, 4, 3) + 10;
+        // Doom comes back through his portal
+        Vec3 lookCake = k.add(0, 0.6, 0);
+        openPortal(10, from.add(0, 2, 0), 2, 60);
+        at(1, () -> still(clear(lookCake, k.add(across.x * 4 - side.x * 2, 2.6, across.z * 4 - side.z * 2)),
+                from.add(0, 1.5, 0), 70));
+        at(30, () -> {
+            spawnDoom(from, 0f, DoomVillain.LAUGH);
+            face(doom, k);
+        });
+        at(45, () -> {
+            Vec3 head = from.add(0, 1.8, 0);
+            still(clear(head, head.add(-side.x * 3.5 + across.x * 1.5, 0.4, -side.z * 3.5 + across.z * 1.5)), head, 80);
+        });
+        int t = talk(40, 4, 7) + 10;
 
         final int c = t;
         at(c, () -> {
-            move(doom, from, 1, 0, false);
             doom.setAnim(DoomVillain.IDLE);
             Vec3 look = k.add(0, 0.6, 0);
             still(clear(look, k.add(across.x * 4 - side.x * 2, 2.6, across.z * 4 - side.z * 2)), look, 80);
@@ -400,7 +439,7 @@ public class Scenes {
         final int silence = t;
         at(silence, () -> {
             face(doom, k);
-            doom.setAnim(DoomVillain.TALK);
+            doom.setAnim(DoomVillain.THINK);
             Net.music(player, true);
             Vec3 head = from.add(0, 1.8, 0);
             shot(clear(head, head.add(-side.x * 3 + across.x, 0.4, -side.z * 3 + across.z)),
@@ -425,6 +464,7 @@ public class Scenes {
             shot(k.add(0, 9, 3), k.add(0, 8, 2.5), k, k.add(0, -3, 0), 40);
         });
         talk(fall + 8, 4, 6);
+        at(fall + 8, () -> doom.setAnim(DoomVillain.FALL));
         at(fall + 26, () -> {
             sound(SoundEvents.GENERIC_EXPLODE, k.add(0, -3, 0), 1f, 1.5f);
             particles(ParticleTypes.CLOUD, k.add(0, -2.5, 0), 40, 0.8, 0.05);
